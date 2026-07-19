@@ -1,0 +1,14 @@
+{
+  "name": "sanitize-html-demo",
+  "version": "1.0.0",
+  "description": "Minimal demo app for sanitize-html vulnerability scanning",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "4.19.2",
+    "sanitize-html": "1.4.2"
+  }
+}
