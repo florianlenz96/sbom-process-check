@@ -1,8 +1,14 @@
 # sanitize-html Docker Demo (SBOM + Grype)
- 
-Ziel: In wenigen Schritten zeigen, dass eine App **funktioniert**, aber trotzdem CVEs hat — und dass ein Fix im Scan sichtbar wird.
 
-## Kommandos
+This repository is a minimal, reproducible security demo:
+- a deliberately vulnerable app variant
+- a fixed app variant
+- SBOM generation and vulnerability scanning
+- manual `jq` checks to explain what was found
+
+The goal is to show that an app can look functional while still containing CVEs, and to verify that your DevSecOps gate actually catches them.
+
+## Local commands
 
 ```bash
 make vuln
@@ -10,7 +16,7 @@ make sbom
 make scan
 ```
 
-Dann Fix-Variante:
+Switch to fixed:
 
 ```bash
 make fixed
@@ -18,15 +24,28 @@ make sbom
 make scan
 ```
 
-## Manuelle Verify-Analyse mit jq
+Cleanup:
 
-Gesamtzahl:
+```bash
+make down
+make clean
+```
+
+## Manual verification with jq
+
+All commands below read:
+
+```bash
+artifacts/demo.grype.json
+```
+
+Count all findings:
 
 ```bash
 jq '[.matches[]] | length' artifacts/demo.grype.json
 ```
 
-Critical/High:
+Count Critical + High findings:
 
 ```bash
 jq -r '
@@ -36,7 +55,7 @@ jq -r '
 ' artifacts/demo.grype.json
 ```
 
-Ein konkretes Finding:
+Show one concrete finding:
 
 ```bash
 jq -r '
@@ -53,12 +72,12 @@ jq -r '
 ' artifacts/demo.grype.json
 ```
 
-Gezielt `sanitize-html` anschauen:
+Focus on sanitize-html:
 
 ```bash
 jq -r '
   .matches[]
-  | select(.artifact.name == "sanitize-html" and .vulnerability.id == "GHSA-3j7m-hmh3-9jmp")
+  | select(.artifact.name == "sanitize-html")
   | {
       package: .artifact.name,
       version: .artifact.version,
@@ -69,22 +88,30 @@ jq -r '
 ' artifacts/demo.grype.json
 ```
 
-## Harmloser lokaler XSS-PoC für die Vorführung
+## Harmless local XSS PoC (presentation only)
 
-In der Demo-App in das Textfeld eingeben:
+Use this input in the app text box:
 
 ```text
 <<img src=x onerror=alert('demo')>img src=x onerror=alert('demo')>
 ```
 
-Die Seite rendert den sanitisierten Output sichtbar.  
-Damit kannst du lokal zeigen, warum die Sanitizer-Version relevant ist.
+This is only for a local, controlled demonstration in your own browser.
 
-## In eigene Pipeline übernehmen (DevSecOps-Check)
+## GitHub Actions canary (fails on purpose for vuln mode)
 
-Du kannst diese App als Canary-Check in CI nutzen:
+This repo includes `.github/workflows/devsecops-canary.yml`.
 
-1. Demo-Image bauen (`vuln` oder `fixed`)
-2. SBOM erzeugen (Syft)
-3. Scannen (Grype)
-4. Gate mit `jq` definieren (z. B. blocken bei Critical/High oder bei bestimmten CVEs)
+It runs the vulnerable variant and fails if **any Critical or High findings** are present.  
+That is intentional: it is a canary to validate that your DevSecOps pipeline really triggers on known-bad inputs.
+
+## Reusing this in your own DevSecOps pipeline
+
+Use this sample as a pipeline health check:
+
+1. Build and scan the vulnerable demo image.
+2. Enforce a fail gate (Critical/High > 0).
+3. Confirm the pipeline fails.
+4. Run the fixed variant and compare deltas.
+
+If your pipeline does not fail for the vulnerable sample, your security gate is not wired correctly.

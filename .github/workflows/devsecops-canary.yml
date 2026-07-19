@@ -1,0 +1,64 @@
+name: DevSecOps Canary (vulnerable sample)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/devsecops-canary.yml"
+      - "Makefile"
+      - "scripts/**"
+      - "demo-app/**"
+
+jobs:
+  vulnerable-canary:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Syft
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+          syft version
+
+      - name: Install Grype
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh | sh -s -- -b /usr/local/bin
+          grype version
+
+      - name: Build vulnerable demo image
+        run: |
+          docker build \
+            --build-arg SANITIZE_VERSION=1.4.2 \
+            --build-arg BASE_IMAGE=node:16-alpine3.16 \
+            -t sanitize-demo:vuln \
+            -f demo-app/Dockerfile \
+            .
+
+      - name: Generate SBOM
+        run: |
+          mkdir -p artifacts
+          syft sanitize-demo:vuln -o cyclonedx-json=artifacts/demo.cdx.json
+
+      - name: Scan with Grype
+        run: |
+          grype "sbom:artifacts/demo.cdx.json" -o json --file artifacts/demo.grype.json
+
+      - name: Fail gate (Critical or High findings)
+        run: |
+          set -euo pipefail
+          count="$(jq '[.matches[] | select(.vulnerability.severity == "Critical" or .vulnerability.severity == "High")] | length' artifacts/demo.grype.json)"
+          echo "Critical/High findings: ${count}"
+          if [ "${count}" -gt 0 ]; then
+            echo "Canary failed as expected: vulnerable sample triggered the gate."
+            exit 1
+          fi
+          echo "Unexpected pass: gate did not trigger."
+
+      - name: Upload scan artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: canary-scan-artifacts
+          path: artifacts/

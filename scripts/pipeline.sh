@@ -12,7 +12,7 @@ STATE_FILE="${ARTIFACT_DIR}/state.env"
 
 need() {
   command -v "$1" >/dev/null 2>&1 || {
-    echo "Fehlt: $1" >&2
+    echo "Missing required tool: $1" >&2
     exit 1
   }
 }
@@ -45,7 +45,7 @@ build_image() {
     -t "${image}" \
     -f demo-app/Dockerfile \
     .
-  echo "Image gebaut (${mode}): ${image}"
+  echo "Built image (${mode}): ${image}"
 }
 
 start_container() {
@@ -54,7 +54,7 @@ start_container() {
   docker rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
   docker run -d --name "${CONTAINER_NAME}" -p "${PORT}:3000" "${image}" >/dev/null
   save_state "${image}"
-  echo "Demo läuft: http://localhost:${PORT} (${image})"
+  echo "Demo is running: http://localhost:${PORT} (${image})"
 }
 
 case "${1:-}" in
@@ -69,25 +69,25 @@ case "${1:-}" in
   down)
     need docker
     docker rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
-    echo "Container gestoppt."
+    echo "Container stopped."
     ;;
   sbom)
     need syft
     current_image="$(load_state_image)"
-    [[ -n "${current_image}" ]] || { echo "Kein laufender Container. Erst: make vuln oder make fixed"; exit 1; }
+    [[ -n "${current_image}" ]] || { echo "No running container. Run: make vuln or make fixed"; exit 1; }
     mkdir -p "${ARTIFACT_DIR}"
     syft "${current_image}" -o cyclonedx-json="${SBOM_FILE}"
-    echo "SBOM erstellt: ${SBOM_FILE}"
+    echo "SBOM created: ${SBOM_FILE}"
     ;;
   scan)
     need grype
-    [[ -f "${SBOM_FILE}" ]] || { echo "SBOM fehlt. Erst: make sbom"; exit 1; }
+    [[ -f "${SBOM_FILE}" ]] || { echo "SBOM is missing. Run: make sbom"; exit 1; }
     grype "sbom:${SBOM_FILE}" -o json --file "${REPORT_FILE}" >/dev/null
-    echo "Scan fertig: ${REPORT_FILE}"
+    echo "Scan completed: ${REPORT_FILE}"
     ;;
   clean)
     rm -rf "${ARTIFACT_DIR}"
-    echo "Artefakte gelöscht."
+    echo "Artifacts removed."
     ;;
   *)
     echo "Usage: $0 {vuln|fixed|down|sbom|scan|clean}" >&2
